@@ -1,0 +1,39 @@
+{
+  "name": "__PROJECT_NAME__",
+
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "."
+  },
+
+  "features": {
+    "ghcr.io/devcontainers/features/nix:1": {}
+  },
+
+  // Expose only this repository; do not mount the host home or Docker socket.
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace/__PROJECT_NAME__,type=bind",
+  "workspaceFolder": "/workspace/__PROJECT_NAME__",
+  "remoteUser": "vscode",
+
+  // Prevent setuid programs (including the base image's sudo) gaining privileges.
+  "runArgs": ["--security-opt=no-new-privileges:true"],
+
+  // A fresh volume inherits this directory's vscode ownership from the image.
+  "mounts": [
+    "source=codex-config-${devcontainerId},target=/home/vscode/.codex,type=volume"
+  ],
+
+  "containerEnv": {
+    "NIX_CONFIG": "experimental-features = nix-command flakes",
+    "CODEX_HOME": "/home/vscode/.codex"
+  },
+
+  "postCreateCommand": "test -w \"$CODEX_HOME\"",
+
+  "customizations": {
+    "vscode": {
+      // The extension provides its own backend; no host or standalone CLI needed.
+      "extensions": ["openai.chatgpt"]
+    }
+  }
+}

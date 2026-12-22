@@ -1,13 +1,13 @@
 # devstrap
 
 Small, explicit project-development bootstrapper. The first templates focus on
-Claude/agent isolation in a Dev Container and a minimal Nix dev shell.
+Claude or Codex isolation in a Dev Container and a minimal Nix dev shell.
 
 ## Prerequisites
 
 `devstrap` itself is a small Bash tool, but the generated development
 environments rely on a few host-side pieces. Install these before using the
-Claude Dev Container workflow:
+Dev Container workflow:
 
 - **Docker** — the Docker daemon must be running, and your user must be able to
   access it. `docker info` should succeed without `sudo`.
@@ -20,11 +20,13 @@ Claude Dev Container workflow:
 
 The `claude` container template installs **Claude Code**, **Node.js**, and
 **Nix** inside the container. They do not need to be installed on the host for
-that workflow.
+that workflow. The `codex` template installs the **Codex VS Code extension**
+and **Nix** in the container. The extension bundles its backend; no separate
+Codex CLI or Node.js installation is needed.
 
 If you use `--shell nix` and want to run `nix develop` directly on the host,
 then the host also needs a Nix installation with flakes enabled. If the project
-is opened in the generated Claude Dev Container, Nix is already provided there.
+is opened in either generated Dev Container, Nix is already provided there.
 
 ### NixOS baseline
 
@@ -35,6 +37,7 @@ Code, and the Dev Containers extension), see
 ## Usage
 
 ```bash
+devstrap --container codex --shell nix
 devstrap --container claude --shell nix
 ```
 
@@ -71,8 +74,7 @@ Dev Containers: Reopen in Container
 ```
 
 VS Code will build the container on the first run and reopen the same project
-with the workspace mounted inside the container. The generated Claude template
-uses `/workspace/<project-name>` as the container workspace and runs the VS Code
+with the workspace mounted inside the container. Both templates use `/workspace/<project-name>` as the container workspace and runs the VS Code
 remote session as the unprivileged `vscode` user.
 
 If the project is not already open in VS Code, you can instead use the Command
@@ -94,14 +96,21 @@ identifier changes, a different volume name is used and the previous state will
 not automatically appear in the new container. Deleting the Docker volume also
 removes the persisted Claude state for that project identity.
 
+For Codex, open the Codex sidebar in the container window and sign in with
+your ChatGPT account. Its state is stored separately in
+`codex-config-${devcontainerId}`, mounted at `/home/vscode/.codex`. It follows
+the same persistence and project-identity rules as the Claude volume. A
+container rebuild does not migrate or delete your old Claude volume.
+
 Once the container opens, the integrated terminal can be used to sanity-check
 the environment:
 
 ```bash
 pwd
 whoami
-claude --version
 nix --version
+# Claude template only:
+claude --version
 ```
 
 For a generated Nix dev shell, enter it from the container terminal with:
@@ -139,6 +148,74 @@ Creates `.devcontainer/` with:
 The template is generalized from the devcontainer used by `setup_nixos`.
 Project-specific NixOS installer restrictions are intentionally not part of the
 generic policy or the printed safety-boundaries recommendation.
+
+### `--container codex`
+
+Creates `.devcontainer/` with:
+
+- The official `openai.chatgpt` extension installed in the remote container.
+  Dev Containers installs the current stable Marketplace release by ID; this
+  is separate from any version pinned in your host's NixOS configuration.
+- The Nix feature, using the existing feature lock. No Node feature or
+  standalone Codex CLI is installed.
+- A workspace bind mount at `/workspace/<project-name>` and the `vscode` user.
+- A per-project state volume at `/home/vscode/.codex`, also set as `CODEX_HOME`.
+  The image creates this directory with `vscode` ownership before the first
+  volume mount; `postCreateCommand` checks it is writable.
+- Root-owned Codex defaults and requirements at `/etc/codex/config.toml` and
+  `/etc/codex/requirements.toml`. The current backend must support permission
+  profiles (Codex 0.138.0 or later). The defaults select workspace access and
+  human approval for escalation; requirements permit read-only or workspace
+  access and prevent selecting full access or disabling approvals.
+- Docker's `no-new-privileges` flag, which prevents setuid programs such as
+  the base image's `sudo` from elevating the remote user's privileges.
+- Managed command-prefix denials for common privilege/disk/removal commands
+  and Git mutations. The Codex template blocks all direct `rm` and `git reset`
+  commands, rather than just the destructive flags blocked by Claude's template.
+- A suggested `AGENTS.md` safety-boundaries section printed for review.
+  Existing agent instructions are never overwritten or automatically merged.
+
+Use the local Codex agent in the **container window** so its commands execute
+there. Installing Codex on the host does not move a host session into the
+container. Cloud-delegated tasks also use their own environment configuration.
+Codex does not automatically apply Claude's managed settings or read
+`CLAUDE.md` by default; put project guidance in `AGENTS.md`.
+
+These are separate controls: the container limits exposed host files, the
+Codex sandbox limits ordinary command execution, managed requirements constrain
+permission choices, and `AGENTS.md` provides behavioural guidance. Prefix rules
+are not a general command firewall: scripts, interpreters, absolute paths, and
+alternate argument forms can perform operations a simple prefix does not
+match. Do not treat this as exact parity with Claude's permission patterns.
+Neither template prevents deletion of files inside the writable project mount;
+keep recoverable Git checkpoints and backups.
+
+After the first build, verify in the container terminal:
+
+```bash
+pwd                         # /workspace/<project-name>
+whoami                      # vscode
+test -w "$CODEX_HOME"        # exit 0
+nix --version
+sudo -n true                # must fail; no-new-privileges blocks escalation
+```
+
+In Codex, ask it to report `pwd` and create a small disposable file inside the
+project. Check that the permission setting is workspace access, approval review
+is assigned to you, and full access cannot be selected. Rebuild once and
+confirm Codex remains signed in and the state directory is still writable.
+These runtime checks require a real Docker build; the generator's tests do not
+prove container isolation or authentication persistence.
+
+Keep Codex's Linux sandbox enabled. Some Docker/host security profiles block
+nested user namespaces or bubblewrap. If a sandboxed command fails for that
+reason, stop and inspect the error and host policy; this template intentionally
+does not add privileged mode, `SYS_ADMIN`, an unconfined seccomp profile, or a
+full-access fallback. Do not remove these controls merely to make a test pass.
+
+References: [Codex IDE settings](https://learn.chatgpt.com/docs/developer-settings?surface=ide),
+[managed configuration](https://learn.chatgpt.com/docs/enterprise/managed-configuration),
+and [permissions](https://learn.chatgpt.com/docs/permissions).
 
 ### `--shell nix`
 
@@ -215,7 +292,7 @@ writes to `~/bin`, `~/.local/share/devstrap`, or anywhere else in `$HOME`.
 
 The initial version deliberately stays small:
 
-- one container template: `claude`
+- two container templates: `claude`, `codex`
 - two dev-shell templates: `nix`, `bash`
 - explicit flags
 - no overwrite/merge behavior

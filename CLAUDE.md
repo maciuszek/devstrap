@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 `devstrap` is a small Bash CLI that scaffolds development environment files
-(a Claude-isolated Dev Container, a minimal Nix dev shell) into a target
+(a Claude or Codex Dev Container, a minimal Nix dev shell) into a target
 project directory. It is a generator/installer, not an application — the
 "product" is the set of files it writes into other repositories.
 
@@ -67,6 +67,10 @@ Install it onto PATH:
     printed after Claude-container generation for the user to review; it is not
     copied into the target repository. It intentionally overlaps the managed
     deny policy while remaining broader advisory guidance.
+  - `templates/container/codex/` — `Dockerfile`, Codex defaults and managed
+    requirements, a Nix-only feature lock, `devcontainer.json`, and a suggested
+    `AGENTS.md` safety section. The suggestion is printed, not written into
+    consuming projects. Codex uses its own settings, not Claude permission rules.
   - `templates/shell/<name>/flake.nix` (currently `nix`, `bash`) — copied
     verbatim per the chosen `--shell` name, no substitution. `nix` is a
     generic starter (`nixfmt`, `shellcheck`); `bash` is curated for
@@ -133,11 +137,28 @@ Any change to a template must stay in sync with the assertions in
 `tests/devstrap.bats` (e.g. the `"name"` and workspace path substitution
 checks, the exact list of files created per component).
 
+### The `codex` container template
+
+- Installs `openai.chatgpt` inside the Dev Container; the extension bundles its
+  backend, so no host/standalone Codex CLI or Node feature is required.
+- Uses the same single-project workspace mount and `vscode` remote user.
+- Persists `$CODEX_HOME` in a separate per-project named volume. Create its
+  mountpoint with `vscode` ownership in the image and check writability after
+  creation; do not put authentication state in the repository.
+- Copies root-owned defaults and requirements to `/etc/codex/`. Requirements
+  restrict permission profiles and approval modes; settings are not a direct
+  translation of Claude's deny strings.
+- Sets Docker `no-new-privileges` to block setuid privilege escalation. Keep
+  the inner Codex sandbox enabled; never add full access or broad container
+  privileges as an automatic fallback. A real Docker smoke test is required.
+- See README for policy limitations and runtime checks. Shell tests verify
+  generation and conflict handling, not sandbox enforcement or authentication.
+
 ## Conventions
 
 - Bash scripts use `set -euo pipefail` and `readonly`-style resolved paths;
   follow this in any new script.
-- Keep the tool intentionally minimal: one container template (`claude`), two
+- Keep the tool intentionally minimal: two container templates (`claude`, `codex`), two
   shell templates (`nix`, `bash`), explicit flags, no merge/overwrite
   behavior. New templates should be added only when a real consuming project
   needs them, not speculatively.

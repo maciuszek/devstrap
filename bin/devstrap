@@ -4,12 +4,12 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage:
-  devstrap --container claude [--shell NAME] [--project-dir DIR]
+  devstrap --container NAME [--shell NAME] [--project-dir DIR]
   devstrap --shell NAME [--project-dir DIR]
   devstrap --help
 
 Options:
-  --container NAME   Install a dev-container template (currently: claude)
+  --container NAME   Install a dev-container template (claude, codex)
   --shell NAME       Install a dev-shell template (nix, bash)
   --project-dir DIR  Target project directory (default: current directory)
   -h, --help         Show this help
@@ -65,8 +65,11 @@ TEMPLATES="$ROOT_DIR/templates"
 planned=()
 conflicts=()
 CONTAINER_DIR=""
+CONTAINER_FILES=()
 SHELL_FLAKE=""
 SAFETY_BOUNDARIES=""
+INSTRUCTIONS_FILE=""
+AGENT_NAME=""
 
 path_exists() {
   # -L also catches broken symlinks, which must not be silently replaced.
@@ -74,22 +77,30 @@ path_exists() {
 }
 
 if [[ -n "$CONTAINER_TEMPLATE" ]]; then
+  CONTAINER_DIR="$TEMPLATES/container/$CONTAINER_TEMPLATE"
   case "$CONTAINER_TEMPLATE" in
-    claude) ;;
+    claude)
+      CONTAINER_FILES=(Dockerfile claude-managed-settings.json devcontainer-lock.json)
+      SAFETY_BOUNDARIES="$CONTAINER_DIR/claude-md-safety-boundaries.md"
+      INSTRUCTIONS_FILE="CLAUDE.md"
+      AGENT_NAME="Claude"
+      ;;
+    codex)
+      CONTAINER_FILES=(Dockerfile codex-config.toml codex-requirements.toml devcontainer-lock.json)
+      SAFETY_BOUNDARIES="$CONTAINER_DIR/agents-md-safety-boundaries.md"
+      INSTRUCTIONS_FILE="AGENTS.md"
+      AGENT_NAME="Codex"
+      ;;
     *) die "unknown container template: $CONTAINER_TEMPLATE" ;;
   esac
 
-  CONTAINER_DIR="$TEMPLATES/container/$CONTAINER_TEMPLATE"
-  for template_file in Dockerfile claude-managed-settings.json devcontainer-lock.json devcontainer.json; do
+  for template_file in "${CONTAINER_FILES[@]}" devcontainer.json; do
     [[ -f "$CONTAINER_DIR/$template_file" ]] || \
       die "container template file not found: $CONTAINER_DIR/$template_file"
   done
 
-  if [[ "$CONTAINER_TEMPLATE" == "claude" ]]; then
-    SAFETY_BOUNDARIES="$CONTAINER_DIR/claude-md-safety-boundaries.md"
-    [[ -f "$SAFETY_BOUNDARIES" ]] || \
-      die "Claude safety-boundaries snippet not found: $SAFETY_BOUNDARIES"
-  fi
+  [[ -f "$SAFETY_BOUNDARIES" ]] || \
+    die "$AGENT_NAME safety-boundaries snippet not found: $SAFETY_BOUNDARIES"
 
   planned+=(".devcontainer/ (container: $CONTAINER_TEMPLATE)")
   if path_exists "$PROJECT_DIR/.devcontainer"; then
@@ -140,9 +151,9 @@ if [[ -n "$CONTAINER_TEMPLATE" ]]; then
   # check above is ever wrong. Adding -p would silently weaken the
   # all-or-nothing guarantee with nothing failing to catch it.
   mkdir "$PROJECT_DIR/.devcontainer"
-  cp "$CONTAINER_DIR/Dockerfile" "$PROJECT_DIR/.devcontainer/Dockerfile"
-  cp "$CONTAINER_DIR/claude-managed-settings.json" "$PROJECT_DIR/.devcontainer/claude-managed-settings.json"
-  cp "$CONTAINER_DIR/devcontainer-lock.json" "$PROJECT_DIR/.devcontainer/devcontainer-lock.json"
+  for template_file in "${CONTAINER_FILES[@]}"; do
+    cp "$CONTAINER_DIR/$template_file" "$PROJECT_DIR/.devcontainer/$template_file"
+  done
   # Escape replacement-sensitive characters for sed.
   PROJECT_NAME_SED=$(printf '%s' "$PROJECT_NAME" | sed 's/[\&|]/\\&/g')
   sed \
@@ -155,7 +166,7 @@ if [[ -n "$SHELL_TEMPLATE" ]]; then
 fi
 
 if [[ -n "$SAFETY_BOUNDARIES" ]]; then
-  printf '\nRecommended: review and add the following section to the project CLAUDE.md:\n\n'
+  printf '\nRecommended: review and add the following section to the project %s:\n\n' "$INSTRUCTIONS_FILE"
   cat "$SAFETY_BOUNDARIES"
   printf '\n'
 fi

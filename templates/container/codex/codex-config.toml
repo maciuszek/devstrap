@@ -1,0 +1,5 @@
+# System defaults, shared by the Codex extension and an optional container CLI.
+# Requirements in /etc/codex/requirements.toml constrain user/project overrides.
+approval_policy = "on-request"
+approvals_reviewer = "user"
+default_permissions = ":workspace"

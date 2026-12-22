@@ -1,0 +1,20 @@
+# Requires a current Codex backend (0.138.0 or later for permission profiles).
+# Keep approvals interactive and prevent selecting full access.
+allowed_approval_policies = ["on-request", "untrusted"]
+allowed_approvals_reviewers = ["user"]
+default_permissions = ":workspace"
+
+# Compatibility constraint for clients that still use legacy sandbox modes.
+allowed_sandbox_modes = ["read-only", "workspace-write"]
+
+[allowed_permission_profiles]
+":read-only" = true
+":workspace" = true
+
+# Command-prefix checks are defense in depth, not an OS-level command firewall.
+# They do not inspect every way an interpreter or script can perform an action.
+[rules]
+prefix_rules = [
+  { pattern = [{ any_of = ["sudo", "su", "rm", "dd", "mkfs", "mkfs.ext4", "mkfs.vfat", "mount", "umount", "parted", "fdisk"] }], decision = "forbidden", justification = "Leave privilege, disk, and removal operations to the human operator." },
+  { pattern = [{ token = "git" }, { any_of = ["commit", "push", "clean", "reset", "rebase"] }], decision = "forbidden", justification = "Present Git changes for the human operator to review and apply." },
+]

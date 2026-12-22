@@ -169,3 +169,21 @@ installer() {
   [ ! -e "$BIN/devstrap" ]
   [ ! -e "$DEST" ]
 }
+
+@test "linked install can generate a Codex container" {
+  installer ""
+  mkdir "$BATS_TEST_TMPDIR/project"
+  run "$BIN/devstrap" --container codex --project-dir "$BATS_TEST_TMPDIR/project"
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/project/.devcontainer/codex-requirements.toml" ]
+}
+
+@test "standalone install includes all Codex template inputs" {
+  installer "" --standalone
+  mkdir "$BATS_TEST_TMPDIR/project"
+  run "$BIN/devstrap" --container codex --shell bash --project-dir "$BATS_TEST_TMPDIR/project"
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/project/.devcontainer/codex-config.toml" ]
+  [ -f "$BATS_TEST_TMPDIR/project/.devcontainer/codex-requirements.toml" ]
+  [ -f "$BATS_TEST_TMPDIR/project/flake.nix" ]
+}
