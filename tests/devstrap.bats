@@ -237,3 +237,15 @@ teardown() {
   [ ! -e "$TMP/unknown-container/flake.nix" ]
   [ ! -e "$TMP/unknown-container/.devcontainer" ]
 }
+
+@test "devstrap's own container stays in sync with its Codex template" {
+  template="$ROOT/templates/container/codex"
+  for file in Dockerfile codex-config.toml codex-requirements.toml devcontainer-lock.json; do
+    cmp "$template/$file" "$ROOT/.devcontainer/$file"
+  done
+  sed 's/__PROJECT_NAME__/devstrap/g' "$template/devcontainer.json" > "$TMP/expected-devcontainer.json"
+  cmp "$TMP/expected-devcontainer.json" "$ROOT/.devcontainer/devcontainer.json"
+  [ ! -e "$ROOT/.devcontainer/claude-managed-settings.json" ]
+  [ -f "$ROOT/AGENTS.md" ]
+  grep -q '^@AGENTS.md$' "$ROOT/CLAUDE.md"
+}

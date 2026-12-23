@@ -262,16 +262,16 @@ See [`docs/NIXOS_INSTALL.md`](docs/NIXOS_INSTALL.md) for declarative PATH setup.
 
 ## Dogfooding
 
-This repository itself contains `.devcontainer/` and `flake.nix`, so development
-of devstrap can use the same Claude-isolated container + Nix-shell model that it
-generates for other projects.
+This repository uses its own `codex` container template and `bash` Nix dev-shell
+template. Shared agent guidance lives in `AGENTS.md`; `CLAUDE.md` imports that
+file for anyone using Claude. The `claude` template remains available.
 
 ## Development
 
 The test suite and linter come from this repository's own Nix dev shell:
 
 ```bash
-nix develop        # bats, shellcheck, unzip, zip
+nix develop        # bats, shellcheck
 bats tests/
 shellcheck bin/devstrap install.sh tests/*.bats
 ```
