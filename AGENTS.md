@@ -145,6 +145,8 @@ checks, the exact list of files created per component).
 - Persists `$CODEX_HOME` in a separate per-project named volume. Create its
   mountpoint with `vscode` ownership in the image and check writability after
   creation; do not put authentication state in the repository.
+- Explicitly uses file-based login storage under `$CODEX_HOME` and enables
+  local Codex memories. Keep these defaults in sync with `.devcontainer/`.
 - Copies root-owned defaults and requirements to `/etc/codex/`. Requirements
   restrict permission profiles and approval modes; settings are not a direct
   translation of Claude's deny strings.

@@ -87,20 +87,34 @@ Dev Containers: Open Folder in Container...
 and select the project directory.
 
 On the first build, pulling the base image and features can take a little time.
-Claude Code will also ask you to sign in the first time you use a newly initialized
-project. The generated container stores Claude's configuration in a per-project
-Docker named volume, so authentication, user settings, session history, and
-auto-memory survive normal Dev Container rebuilds. The volume is not stored in
-the repository. Its name includes Dev Containers' `${devcontainerId}`; if that
-identifier changes, a different volume name is used and the previous state will
-not automatically appear in the new container. Deleting the Docker volume also
-removes the persisted Claude state for that project identity.
+Claude Code asks you to sign in when you first use a newly initialized project.
+For Codex, open its sidebar in the container window and sign in with your
+ChatGPT account.
 
-For Codex, open the Codex sidebar in the container window and sign in with
-your ChatGPT account. Its state is stored separately in
-`codex-config-${devcontainerId}`, mounted at `/home/vscode/.codex`. It follows
-the same persistence and project-identity rules as the Claude volume. A
-container rebuild does not migrate or delete your old Claude volume.
+Both templates persist agent state in per-project Docker named volumes:
+
+| Agent | Volume | Directory and environment variable |
+| --- | --- | --- |
+| Claude | `claude-code-config-${devcontainerId}` | `/home/vscode/.claude` (`CLAUDE_CONFIG_DIR`) |
+| Codex | `codex-config-${devcontainerId}` | `/home/vscode/.codex` (`CODEX_HOME`) |
+
+Normal rebuilds reuse these volumes, preserving saved logins, settings, session
+history, logs stored under those directories, and saved memories. Login expiry
+and each agent's own retention settings still apply. The volumes are outside
+the repository. Removing a volume deletes its state; changing `devcontainerId`
+selects a different volume. Switching templates does not delete the other
+agent's volume or share its state.
+
+Claude's local auto-memory is normally enabled. The Codex template explicitly
+sets `cli_auth_credentials_store = "file"` so login state stays in the mounted
+directory, and `features.memories = true` to enable local memories. Memory
+generation runs in the background and is separate from chat history. Each
+project and agent has its own memory store; ChatGPT web memories are separate.
+Keep shared project rules in `AGENTS.md`.
+
+See [Claude memory](https://code.claude.com/docs/en/memory),
+[Codex memories](https://learn.chatgpt.com/docs/customization/memories), and
+[Codex credential storage](https://learn.chatgpt.com/docs/auth#credential-storage).
 
 Once the container opens, the integrated terminal can be used to sanity-check
 the environment:
@@ -122,6 +136,25 @@ nix develop
 If `.devcontainer/` is later changed, use:
 `Dev Containers: Rebuild and Reopen in Container` so VS Code rebuilds the
 container from the updated configuration.
+
+### Git access
+
+VS Code Dev Containers normally copies the host Git configuration and reuses
+its HTTPS credential helper or forwards its running SSH agent. The templates
+rely on that integration instead of copying private keys into the image. Git
+access still depends on the host's authentication setup.
+
+Check identity and the push connection from the container terminal:
+
+```bash
+git config --get user.name
+git config --get user.email
+git push --dry-run
+```
+
+The dry run does not publish commits. Managed agent rules restricting Git
+commands do not prevent a person from pushing in the terminal.
+See [VS Code Git credential sharing](https://code.visualstudio.com/remote/advancedcontainers/sharing-git-credentials).
 
 ## Templates
 
@@ -162,6 +195,8 @@ Creates `.devcontainer/` with:
 - A per-project state volume at `/home/vscode/.codex`, also set as `CODEX_HOME`.
   The image creates this directory with `vscode` ownership before the first
   volume mount; `postCreateCommand` checks it is writable.
+- Explicit file-based login storage and local memories enabled in the Codex
+  defaults, with saved state kept in that volume.
 - Root-owned Codex defaults and requirements at `/etc/codex/config.toml` and
   `/etc/codex/requirements.toml`. The current backend must support permission
   profiles (Codex 0.138.0 or later). The defaults select workspace access and
