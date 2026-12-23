@@ -3,3 +3,10 @@
 approval_policy = "on-request"
 approvals_reviewer = "user"
 default_permissions = ":workspace"
+
+# Store login credentials in the per-project CODEX_HOME volume.
+cli_auth_credentials_store = "file"
+
+[features]
+# Save local memories alongside the other persisted Codex state.
+memories = true
